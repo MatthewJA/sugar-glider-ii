@@ -6,7 +6,6 @@ import sys
 
 from astropy.io import fits
 import numpy as np
-import numpy.typing as npt
 
 
 def get_parser() -> argparse.ArgumentParser:
@@ -45,13 +44,15 @@ def load_spectrum(path: pathlib.Path) -> np.recarray:
             if name not in data.columns:
                 raise ValueError(f"FITS file missing required column: {name}")
 
-        return data
+        return data.copy()
 
 
-def main(argv: list[str] | None) -> int:
+def main(argv: list[str] | None = None) -> int:
     """Classifies Faraday spectra from CLI."""
     parser = get_parser()
-    args = parser.parse_args(argv[1:] if argv else None)
+    if argv is not None:
+        argv = argv[1:]
+    args = parser.parse_args(argv)
 
     _ = load_spectrum(args.infiles[0])
 
