@@ -1,0 +1,7 @@
+[project]
+name = "sugar-glider-ii"
+version = "0.1.0"
+description = "Quick, interpretable Faraday complexities"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = []
