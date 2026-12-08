@@ -6,49 +6,169 @@ import numpy as np
 import numpy.typing as npt
 
 type FaradayDepths = npt.NDArray[np.floating]  # (d,)
-type PerFaradayDepth = npt.NDArray[np.complexfloating]  # (d,)
+type PerFaradayDepth = npt.NDArray[np.complexfloating]  # (n, d)
 type Channels = npt.NDArray[np.floating]  # (channels,)
-type PerChannel = npt.NDArray[np.complexfloating]  # (channels,)
+type PerChannel = npt.NDArray[np.complexfloating]  # (n, channels)
 type RMSynthesisMatrix = npt.NDArray[np.complexfloating]  # (channels, d)
 
 
 @dataclasses.dataclass
-class PolarisedSource:
-    """Models an n-screen polarised radio source."""
+class PolarisedSources:
+    """Models n k-screen polarised radio sources."""
 
     # Faraday depths for each screen (rad m^-2).
+    # n x k
     peak_depths: npt.NDArray[np.floating]
 
     # Amplitudes of each screen (Jy beam^-1).
+    # n x k
     amplitudes: npt.NDArray[np.complexfloating]
 
     # Per-Stokes noise level of the observation (Jy beam^-1).
-    noise: float
+    # n
+    noise: npt.NDArray[np.floating]
+
+    def __len__(self):
+        return self.peak_depths.shape[0]
+
+    def __post_init__(self):
+        if self.peak_depths.shape != self.amplitudes.shape:
+            raise ValueError("peak_depths and amplitudes must have same shape")
+
+        if len(self.peak_depths.shape) != 2:
+            raise ValueError("peak_depths must have dimension 2")
+
+        if len(self.noise.shape) != 1:
+            raise ValueError("noise must have dimension 1")
+
+        if np.any(self.noise < 0):
+            raise ValueError("noise must be >= 0")
+
+        if self.peak_depths.shape[0] != self.noise.shape[0]:
+            raise ValueError("noise and peak_depths must have same number of entries")
 
 
-def simulate_spectrum(
-    source: PolarisedSource, channels: Channels, rng: np.random.RandomState
+@dataclasses.dataclass
+class FloatRange:
+    """A range of floats."""
+
+    min: float
+    max: float
+
+    def __post_init__(self):
+        if self.min > self.max:
+            raise ValueError("min must not be greater than max")
+
+    def sample(
+        self, shape: tuple[int, ...], rng: np.random.RandomState
+    ) -> npt.NDArray[np.floating]:
+        """Samples uniformly from the range."""
+        return rng.uniform(self.min, self.max, shape)
+
+
+@dataclasses.dataclass
+class NonNegativeFloatRange(FloatRange):
+    """A range of non-negative floats."""
+
+    def __post_init__(self):
+        super().__post_init__()
+        if self.min < 0:
+            raise ValueError("min must be non-negative")
+
+
+@dataclasses.dataclass
+class ComplexRange:
+    """A range of complex values with any angles allowed."""
+
+    min_modulus: float
+    max_modulus: float
+
+    def __post_init__(self):
+        if self.min_modulus < 0:
+            raise ValueError("min_modulus must be non-negative")
+
+        if self.min_modulus > self.max_modulus:
+            raise ValueError("min_modulus must not be greater than max_modulus")
+
+    def sample(
+        self, shape: tuple[int, ...], rng: np.random.RandomState
+    ) -> npt.NDArray[np.complexfloating]:
+        """Samples uniformly w.r.t. the modulus from the range."""
+        return np.asarray(
+            rng.uniform(self.min_modulus, self.max_modulus, size=shape)
+            * np.exp(1j * rng.uniform(0, np.pi * 2, size=shape)),
+            dtype=np.complex128,
+        )
+
+
+@dataclasses.dataclass
+class PolarisedSourceModel:
+    """Generates polarised sources following the given model."""
+
+    # Range of valid Faraday depths.
+    depth_range: FloatRange
+
+    # Range of valid amplitudes.
+    amplitude_range: ComplexRange
+
+    # Range of valid noises.
+    noise_range: NonNegativeFloatRange
+
+    # Number of Faraday screens.
+    screens: int
+
+    def sample(self, n: int, rng: np.random.RandomState) -> PolarisedSources:
+        """Draws n random polarised sources."""
+        if n < 0:
+            raise ValueError("n must be non-negative")
+
+        return PolarisedSources(
+            peak_depths=self.depth_range.sample((n, self.screens), rng),
+            amplitudes=self.amplitude_range.sample((n, self.screens), rng),
+            noise=self.noise_range.sample((n,), rng),
+        )
+
+    def __post_init__(self):
+        if self.screens < 0:
+            raise ValueError("Must have non-negative screens")
+
+
+def simulate_spectra(
+    sources: PolarisedSources, channels: Channels, rng: np.random.RandomState
 ) -> PerChannel:
-    """Simulates the polarisation spectrum of a source.
+    """Simulates the polarisation spectra of sources.
 
     Args:
-        source: The polarised source model.
+        sources: The polarised source models. Must all have the same number of screens.
         channels: The wavelengths of the channels (m).
         rng: RandomState from which to draw noise.
 
     Returns:
-        The polarisation spectrum.
+        The polarisation spectra.
     """
-    spectrum = np.zeros(channels.shape[0], dtype=np.complex128)
-    if source.peak_depths.shape != source.amplitudes.shape:
-        raise ValueError("source peak depths and amplitudes must have same shape")
+    if len(channels.shape) != 1:
+        raise ValueError("channels must have dimension 1")
+
+    n = len(sources)
+    c = channels.shape[0]
+    if not sources:
+        return np.full((0, c), 0j)
+
+    spectra = np.zeros((n, c), dtype=np.complex128)
+    n_components = sources.peak_depths.shape[1]
+
     channels_sq = channels**2
-    for depth, amp in zip(source.peak_depths, source.amplitudes):
-        spectrum += amp * np.exp(2j * depth * channels_sq)
+    for component in range(n_components):
+        spectra += (
+            sources.amplitudes[:, component, None]
+            * np.exp(
+                2j * sources.peak_depths[:, component, None] * channels_sq[None, :]
+            )
+        )
     return (
-        spectrum
-        + rng.normal(scale=source.noise, size=channels.shape)
-        + 1j * rng.normal(scale=source.noise, size=channels.shape)
+        spectra
+        + rng.normal(scale=sources.noise[:, None], size=spectra.shape)
+        + 1j * rng.normal(scale=sources.noise[:, None], size=spectra.shape)
     )
 
 
@@ -73,7 +193,7 @@ def rm_synthesis_matrix(
         RM synthesis matrix.
     """
     if weights.sum() <= 0:
-        raise ValueError(f"Weights sum to <= 0")
+        raise ValueError("Weights sum to <= 0")
     if weights.shape != channels.shape:
         raise ValueError("Weights and channels must have same shape")
 
