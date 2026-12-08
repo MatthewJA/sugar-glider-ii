@@ -6,7 +6,9 @@ import numpy as np
 import numpy.typing as npt
 
 type FaradayDepths = npt.NDArray[np.floating]  # (d,)
-type PerChannel = npt.NDArray[np.floating]  # (channels,)
+type PerFaradayDepth = npt.NDArray[np.complexfloating]  # (d,)
+type Channels = npt.NDArray[np.floating]  # (channels,)
+type PerChannel = npt.NDArray[np.complexfloating]  # (channels,)
 type RMSynthesisMatrix = npt.NDArray[np.complexfloating]  # (channels, d)
 
 
@@ -20,12 +22,40 @@ class PolarisedSource:
     # Amplitudes of each screen (Jy beam^-1).
     amplitudes: npt.NDArray[np.complexfloating]
 
-    # Noise level of the observation (Jy beam^-1).
+    # Per-Stokes noise level of the observation (Jy beam^-1).
     noise: float
 
 
+def simulate_spectrum(
+    source: PolarisedSource, channels: Channels, rng: np.random.RandomState
+) -> PerChannel:
+    """Simulates the polarisation spectrum of a source.
+
+    Args:
+        source: The polarised source model.
+        channels: The wavelengths of the channels (m).
+        rng: RandomState from which to draw noise.
+
+    Returns:
+        The polarisation spectrum.
+    """
+    spectrum = np.zeros(channels.shape[0], dtype=np.complex128)
+    if source.peak_depths.shape != source.amplitudes.shape:
+        raise ValueError("source peak depths and amplitudes must have same shape")
+    channels_sq = channels**2
+    for depth, amp in zip(source.peak_depths, source.amplitudes):
+        spectrum += amp * np.exp(2j * depth * channels_sq)
+    return (
+        spectrum
+        + rng.normal(scale=source.noise, size=channels.shape)
+        + 1j * rng.normal(scale=source.noise, size=channels.shape)
+    )
+
+
 def rm_synthesis_matrix(
-    phis: FaradayDepths, channels: PerChannel, weights: PerChannel
+    phis: FaradayDepths,
+    channels: Channels,
+    weights: Channels,
 ) -> RMSynthesisMatrix:
     """Computes the discrete RM synthesis matrix.
 

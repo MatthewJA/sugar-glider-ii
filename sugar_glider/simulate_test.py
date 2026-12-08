@@ -6,6 +6,7 @@ import numpy as np
 
 from sugar_glider import simulate
 
+
 class SimulateTest(unittest.TestCase):
     def test_rm_synthesis_matrix_shapes(self):
         """Shape test for rm_synthesis_matrix."""
@@ -17,6 +18,48 @@ class SimulateTest(unittest.TestCase):
         rmsm = simulate.rm_synthesis_matrix(phis, channels, weights)
         self.assertEqual(rmsm.shape, (c, d))
 
+    def test_simulate_spectrum_shapes(self):
+        """Shape test for simulate_spectrum."""
+        c = 100
+        phis = np.array([0.5, 0.75])
+        amps = np.array([1, 0.75]) * 1j
+        channels = np.linspace(0, np.pi * 2, c)
+        noise = 0.1
+        source = simulate.PolarisedSource(
+            peak_depths=phis,
+            amplitudes=amps,
+            noise=noise,
+        )
+        rng = np.random.RandomState(0)
+        spectrum = simulate.simulate_spectrum(source, channels, rng)
+        self.assertEqual(spectrum.shape, (c,))
 
-if __name__ == '__main__':
+    def test_rm_synthesis_recovers_peaks(self):
+        """Tests RM synthesis gets Faraday depths back."""
+        c = 1000
+        d = 1001
+        # Large channel space = small RMSF peaks = easier peak-finding.
+        channels = np.linspace(0, 500, c)
+        depths = np.array([0.5, 0.75])
+        amps = np.array([1, 0.75]) * 1j
+        noise = 0.0
+        phispace = np.linspace(-1, 1, d)
+        rmsm = simulate.rm_synthesis_matrix(phispace, channels, np.ones_like(channels))
+        source = simulate.PolarisedSource(
+            peak_depths=depths,
+            amplitudes=amps,
+            noise=noise,
+        )
+        rng = np.random.RandomState(0)
+        spectrum = simulate.simulate_spectrum(source, channels, rng)
+        fdf = spectrum @ rmsm
+        recovered_phis = phispace[np.argsort(abs(fdf))[-2:]]
+        self.assertAlmostEqual(recovered_phis[0], depths[1])
+        self.assertAlmostEqual(recovered_phis[1], depths[0])
+        recovered_amps = np.sort(abs(fdf))[-2:]
+        self.assertAlmostEqual(recovered_amps[0], abs(amps[1]), places=1)
+        self.assertAlmostEqual(recovered_amps[1], abs(amps[0]), places=1)
+
+
+if __name__ == "__main__":
     unittest.main()
