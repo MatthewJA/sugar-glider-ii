@@ -1,27 +1,33 @@
 [simulation]
 
+seed = 0
+
 [simulation.sources]
 
 # rad m^-2
-min_faraday_depth = -100
-max_faraday_depth = 100
+min_faraday_depth = -630
+max_faraday_depth = 630
 
 # Jy beam^-1
-min_screen_amplitude = 0.1
-max_screen_amplitude = 1.0
+min_screen_amplitude = 200e-6
+max_screen_amplitude = 1000e-6
 
 # Jy beam^-1
-min_noise = 0.0
-max_noise = 0.3
+min_noise = 100e-6
+max_noise = 330e-6
 
-min_screens = 1
-max_screens = 2
-
-count = 10000
+count_total = 10000
+count_complex = 2000
 
 [simulation.channels]
 
 # MHz
 min_frequency = 799.5
 max_frequency = 1087.5
-n_channels = 36
+channels = 36
+
+[simulation.rm_synthesis]
+
+min_faraday_depth = -750
+max_faraday_depth = 750
+channels = 1500

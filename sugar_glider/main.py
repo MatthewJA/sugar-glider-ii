@@ -8,6 +8,9 @@ import tomllib
 from astropy.io import fits
 import numpy as np
 
+from sugar_glider import simulate
+from sugar_glider import train
+
 
 def get_parser() -> argparse.ArgumentParser:
     """Builds an ArgumentParser."""
@@ -60,12 +63,41 @@ def load_spectrum(path: pathlib.Path) -> np.recarray:
         return data.copy()
 
 
-def train(config_path: pathlib.Path) -> int:
+def main_train(config_path: pathlib.Path) -> int:
     """Trains a new classifier."""
     with open(config_path, "rb") as f:
-        config = tomllib.load(f)
+        config = tomllib.load(f)['simulation']
 
-    print(config)
+    rng = np.random.RandomState(seed=config['seed'])
+
+    n_total = config['sources']['count_total']
+    n_complex = config['sources']['count_complex']
+    n_simple = n_total - n_complex
+
+    simple_models = simulate.PolarisedSourceModel.from_config(
+        config['sources'], 1).sample(n_simple, rng)
+    complex_models = simulate.PolarisedSourceModel.from_config(
+        config['sources'], n_simple).sample(n_complex, rng)
+    assert len(simple_models) + len(complex_models) == n_total
+
+    channels = np.linspace(config['channels']['min_frequency'],
+                           config['channels']['max_frequency'],
+                           config['channels']['channels'])
+    phis = np.linspace(config['rm_synthesis']['min_faraday_depth'],
+                       config['rm_synthesis']['max_faraday_depth'],
+                       config['rm_synthesis']['channels'])
+    # TODO(MatthewJA): Allow other weightings.
+    weights = np.ones_like(channels) / len(channels)
+    rmsm = simulate.rm_synthesis_matrix(phis, channels, weights)
+
+    simple_spectra = simulate.simulate_spectra(simple_models, channels, rng)
+    complex_spectra = simulate.simulate_spectra(complex_models, channels, rng)
+
+    spectra = np.stack([simple_spectra, complex_spectra])
+    assert spectra.shape[0] == n_total
+
+    fdfs = rmsm @ spectra
+    assert fdfs.shape == (n_total, len(phis))
 
     return 0
 
@@ -81,7 +113,7 @@ def main(argv: list[str] | None = None) -> int:
         case "classify":
             _ = load_spectrum(args.infiles[0])
         case "train":
-            return train(args.config)
+            return main_train(args.config)
         case _:
             parser.print_usage()
             return 2

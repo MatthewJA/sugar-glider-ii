@@ -1,6 +1,7 @@
 """Simulates Faraday spectra."""
 
 import dataclasses
+from typing import Self
 
 import numpy as np
 import numpy.typing as npt
@@ -117,6 +118,20 @@ class PolarisedSourceModel:
     # Number of Faraday screens.
     screens: int
 
+    @classmethod
+    def from_config(cls, config: dict[str, float | int], screens: int) -> Self:
+        """Builds a model from a config dict."""
+        return cls(
+            depth_range=FloatRange(
+                config["min_faraday_depth"], config["max_faraday_depth"]
+            ),
+            amplitude_range=ComplexRange(
+                config["min_screen_amplitude"], config["max_screen_amplitude"]
+            ),
+            noise_range=NonNegativeFloatRange(config["min_noise"], config["max_noise"]),
+            screens=screens,
+        )
+
     def sample(self, n: int, rng: np.random.RandomState) -> PolarisedSources:
         """Draws n random polarised sources."""
         if n < 0:
@@ -159,11 +174,8 @@ def simulate_spectra(
 
     channels_sq = channels**2
     for component in range(n_components):
-        spectra += (
-            sources.amplitudes[:, component, None]
-            * np.exp(
-                2j * sources.peak_depths[:, component, None] * channels_sq[None, :]
-            )
+        spectra += sources.amplitudes[:, component, None] * np.exp(
+            2j * sources.peak_depths[:, component, None] * channels_sq[None, :]
         )
     return (
         spectra
