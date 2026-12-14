@@ -3,6 +3,7 @@
 import argparse
 import pathlib
 import sys
+import tomllib
 
 from astropy.io import fits
 import numpy as np
@@ -59,8 +60,18 @@ def load_spectrum(path: pathlib.Path) -> np.recarray:
         return data.copy()
 
 
+def train(config_path: pathlib.Path) -> int:
+    """Trains a new classifier."""
+    with open(config_path, "rb") as f:
+        config = tomllib.load(f)
+
+    print(config)
+
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
-    """Classifies Faraday spectra from CLI."""
+    """Trains a new classifier or classifies Faraday spectra."""
     parser = get_parser()
     if argv is not None:
         argv = argv[1:]
@@ -70,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
         case "classify":
             _ = load_spectrum(args.infiles[0])
         case "train":
-            pass
+            return train(args.config)
         case _:
             parser.print_usage()
             return 2
