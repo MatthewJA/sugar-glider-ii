@@ -15,8 +15,20 @@ def get_parser() -> argparse.ArgumentParser:
         description="Quick, interpretable Faraday complexities",
         epilog="If you use this work, please cite: Alger et al. (2021; doi:10.1017/pasa.2021.10).",
     )
-    parser.add_argument(
+    subparsers = parser.add_subparsers(dest="command")
+
+    parser_classify = subparsers.add_parser(
+        "classify", help="Classify polarisation spectra"
+    )
+    parser_classify.add_argument(
         "infiles", nargs="+", type=pathlib.Path, help="FITS spectra tables"
+    )
+
+    parser_train = subparsers.add_parser("train", help="Train a new classifier")
+    parser_train.add_argument(
+        "config",
+        help="TOML file specifying the classifier parameters",
+        type=pathlib.Path,
     )
 
     return parser
@@ -54,7 +66,14 @@ def main(argv: list[str] | None = None) -> int:
         argv = argv[1:]
     args = parser.parse_args(argv)
 
-    _ = load_spectrum(args.infiles[0])
+    match args.command:
+        case "classify":
+            _ = load_spectrum(args.infiles[0])
+        case "train":
+            pass
+        case _:
+            parser.print_usage()
+            return 2
 
     return 0
 
