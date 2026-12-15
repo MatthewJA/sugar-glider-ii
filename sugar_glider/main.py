@@ -7,6 +7,7 @@ import tomllib
 
 from astropy.io import fits
 import numpy as np
+import numpy.typing as npt
 
 from sugar_glider import simulate
 from sugar_glider import train
@@ -63,29 +64,33 @@ def load_spectrum(path: pathlib.Path) -> np.recarray:
         return data.copy()
 
 
-def main_train(config_path: pathlib.Path) -> int:
-    """Trains a new classifier."""
-    with open(config_path, "rb") as f:
-        config = tomllib.load(f)['simulation']
+def _simulate_fdfs(
+    rng: np.random.RandomState, config: dict
+) -> npt.NDArray[np.complexfloating]:
+    """Simulates FDFs from a config."""
+    n_total = config["sources"]["count_total"]
+    n_complex = config["sources"]["count_complex"]
 
-    rng = np.random.RandomState(seed=config['seed'])
-
-    n_total = config['sources']['count_total']
-    n_complex = config['sources']['count_complex']
     n_simple = n_total - n_complex
 
     simple_models = simulate.PolarisedSourceModel.from_config(
-        config['sources'], 1).sample(n_simple, rng)
+        config["sources"], 1
+    ).sample(n_simple, rng)
     complex_models = simulate.PolarisedSourceModel.from_config(
-        config['sources'], 2).sample(n_complex, rng)
+        config["sources"], 2
+    ).sample(n_complex, rng)
     assert len(simple_models) + len(complex_models) == n_total
 
-    channels = np.linspace(config['channels']['min_frequency'],
-                           config['channels']['max_frequency'],
-                           config['channels']['channels'])
-    phis = np.linspace(config['rm_synthesis']['min_faraday_depth'],
-                       config['rm_synthesis']['max_faraday_depth'],
-                       config['rm_synthesis']['channels'])
+    channels = np.linspace(
+        config["channels"]["min_frequency"],
+        config["channels"]["max_frequency"],
+        config["channels"]["channels"],
+    )
+    phis = np.linspace(
+        config["rm_synthesis"]["min_faraday_depth"],
+        config["rm_synthesis"]["max_faraday_depth"],
+        config["rm_synthesis"]["channels"],
+    )
     # TODO(MatthewJA): Allow other weightings.
     weights = np.ones_like(channels) / len(channels)
     rmsm = simulate.rm_synthesis_matrix(phis, channels, weights)
@@ -98,6 +103,17 @@ def main_train(config_path: pathlib.Path) -> int:
 
     fdfs = spectra @ rmsm
     assert fdfs.shape == (n_total, len(phis))
+
+    return fdfs
+
+
+def main_train(config_path: pathlib.Path) -> int:
+    """Trains a new classifier."""
+    with open(config_path, "rb") as f:
+        config = tomllib.load(f)["simulation"]
+
+    rng = np.random.RandomState(seed=config["seed"])
+    fdfs = _simulate_fdfs(rng, config)
 
     return 0
 
