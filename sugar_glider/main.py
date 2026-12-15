@@ -77,7 +77,7 @@ def main_train(config_path: pathlib.Path) -> int:
     simple_models = simulate.PolarisedSourceModel.from_config(
         config['sources'], 1).sample(n_simple, rng)
     complex_models = simulate.PolarisedSourceModel.from_config(
-        config['sources'], n_simple).sample(n_complex, rng)
+        config['sources'], 2).sample(n_complex, rng)
     assert len(simple_models) + len(complex_models) == n_total
 
     channels = np.linspace(config['channels']['min_frequency'],
@@ -93,10 +93,10 @@ def main_train(config_path: pathlib.Path) -> int:
     simple_spectra = simulate.simulate_spectra(simple_models, channels, rng)
     complex_spectra = simulate.simulate_spectra(complex_models, channels, rng)
 
-    spectra = np.stack([simple_spectra, complex_spectra])
+    spectra = np.vstack([simple_spectra, complex_spectra])
     assert spectra.shape[0] == n_total
 
-    fdfs = rmsm @ spectra
+    fdfs = spectra @ rmsm
     assert fdfs.shape == (n_total, len(phis))
 
     return 0
