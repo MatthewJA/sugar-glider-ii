@@ -64,9 +64,7 @@ def load_spectrum(path: pathlib.Path) -> np.recarray:
         return data.copy()
 
 
-def _simulate_fdfs(
-    rng: np.random.RandomState, config: dict
-) -> npt.NDArray[np.complexfloating]:
+def _simulate_fdfs(rng: np.random.RandomState, config: dict) -> train.RawTrainingData:
     """Simulates FDFs from a config."""
     n_total = config["sources"]["count_total"]
     n_complex = config["sources"]["count_complex"]
@@ -104,7 +102,17 @@ def _simulate_fdfs(
     fdfs = spectra @ rmsm
     assert fdfs.shape == (n_total, len(phis))
 
-    return fdfs
+    labels = np.concat(
+        [
+            np.ones((n_simple,), dtype=bool),
+            np.zeros((n_complex,), dtype=bool),
+        ]
+    )
+
+    return train.RawTrainingData(
+        fdfs=fdfs,
+        labels=labels,
+    )
 
 
 def main_train(config_path: pathlib.Path) -> int:
@@ -113,7 +121,9 @@ def main_train(config_path: pathlib.Path) -> int:
         config = tomllib.load(f)["simulation"]
 
     rng = np.random.RandomState(seed=config["seed"])
-    fdfs = _simulate_fdfs(rng, config)
+    raw_data = _simulate_fdfs(rng, config)
+
+    
 
     return 0
 
