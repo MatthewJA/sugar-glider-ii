@@ -11,6 +11,9 @@ import numpy.typing as npt
 
 from sugar_glider import simulate
 from sugar_glider import train
+from sugar_glider import rm_synthesis
+
+C = 299_792_458  # m s^-1
 
 
 def get_parser() -> argparse.ArgumentParser:
@@ -71,6 +74,12 @@ def _simulate_fdfs(rng: np.random.RandomState, config: dict) -> train.RawTrainin
 
     n_simple = n_total - n_complex
 
+    # frequency is given in MHz.
+    min_frequency_Hz = config["channels"]["min_frequency"] * 1e6
+    max_frequency_Hz = config["channels"]["max_frequency"] * 1e6
+    max_wavelength = C / min_frequency_Hz
+    min_wavelength = C / max_frequency_Hz
+
     simple_models = simulate.PolarisedSourceModel.from_config(
         config["sources"], 1
     ).sample(n_simple, rng)
@@ -80,8 +89,8 @@ def _simulate_fdfs(rng: np.random.RandomState, config: dict) -> train.RawTrainin
     assert len(simple_models) + len(complex_models) == n_total
 
     channels = np.linspace(
-        config["channels"]["min_frequency"],
-        config["channels"]["max_frequency"],
+        min_wavelength,
+        max_wavelength,
         config["channels"]["channels"],
     )
     phis = np.linspace(
@@ -91,7 +100,7 @@ def _simulate_fdfs(rng: np.random.RandomState, config: dict) -> train.RawTrainin
     )
     # TODO(MatthewJA): Allow other weightings.
     weights = np.ones_like(channels) / len(channels)
-    rmsm = simulate.rm_synthesis_matrix(phis, channels, weights)
+    rmsm = rm_synthesis.matrix(phis, channels, weights)
 
     simple_spectra = simulate.simulate_spectra(simple_models, channels, rng)
     complex_spectra = simulate.simulate_spectra(complex_models, channels, rng)
@@ -122,8 +131,6 @@ def main_train(config_path: pathlib.Path) -> int:
 
     rng = np.random.RandomState(seed=config["seed"])
     raw_data = _simulate_fdfs(rng, config)
-
-    
 
     return 0
 

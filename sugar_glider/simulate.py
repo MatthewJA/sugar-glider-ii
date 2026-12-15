@@ -6,11 +6,8 @@ from typing import Self
 import numpy as np
 import numpy.typing as npt
 
-type FaradayDepths = npt.NDArray[np.floating]  # (d,)
-type PerFaradayDepth = npt.NDArray[np.complexfloating]  # (n, d)
-type Channels = npt.NDArray[np.floating]  # (channels,)
-type PerChannel = npt.NDArray[np.complexfloating]  # (n, channels)
-type RMSynthesisMatrix = npt.NDArray[np.complexfloating]  # (channels, d)
+
+from sugar_glider import types
 
 
 @dataclasses.dataclass
@@ -149,8 +146,8 @@ class PolarisedSourceModel:
 
 
 def simulate_spectra(
-    sources: PolarisedSources, channels: Channels, rng: np.random.RandomState
-) -> PerChannel:
+    sources: PolarisedSources, channels: types.Channels, rng: np.random.RandomState
+) -> types.PerChannel:
     """Simulates the polarisation spectra of sources.
 
     Args:
@@ -182,42 +179,3 @@ def simulate_spectra(
         + rng.normal(scale=sources.noise[:, None], size=spectra.shape)
         + 1j * rng.normal(scale=sources.noise[:, None], size=spectra.shape)
     )
-
-
-def rm_synthesis_matrix(
-    phis: FaradayDepths,
-    channels: Channels,
-    weights: Channels,
-) -> RMSynthesisMatrix:
-    """Computes the discrete RM synthesis matrix.
-
-    RM synthesis is linear; this matrix can be multiplied into the
-    raw polarisation spectra to perform RM synthesis.
-
-    F = P @ R
-
-    Args:
-        phis: Uniformly spaced Faraday depths at which to evaluate the matrix (rad m^-2).
-        channels: Wavelengths of the observation channels (m).
-        weights: Channel weights.
-
-    Returns:
-        RM synthesis matrix.
-    """
-    if weights.sum() <= 0:
-        raise ValueError("Weights sum to <= 0")
-    if weights.shape != channels.shape:
-        raise ValueError("Weights and channels must have same shape")
-
-    # Brentjens & de Bruyn (2005) eqs 36-38.
-    # F ≈ K * P · exp(-2iϕ(λ^2 - λ_0^2))
-    K = 1 / weights.sum()
-    λ0_sq = K * weights @ (channels**2)
-    # phis is (d,)
-    # channels is (channels,)
-    # M is (channels, d)
-    M = np.asarray(
-        weights[:, None] * np.exp(-2j * np.outer((channels**2 - λ0_sq), phis)),
-        dtype=np.complex128,
-    )
-    return K * M
